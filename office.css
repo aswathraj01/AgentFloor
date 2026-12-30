@@ -430,3 +430,19 @@ em {
     display: none;
   }
 }
+.diagnostics {
+  white-space:pre-line;
+  background:#111923;
+  color:var(--mint);
+  border-left:3px solid var(--mint);
+  padding:10px;
+  font:13px/1.6 monospace;
+  margin:10px 0;
+}
+#briefing button {
+  display:block;
+  width:100%;
+  margin:6px 0;
+  text-align:left;
+  overflow-wrap:anywhere;
+}

@@ -53,6 +53,8 @@ def action(data):
             job["end"]=int(time.time()*1000)
             job['process'].terminate()
         return
+    if data.get('previousJob') != (job['id'] if job else None):
+        raise ValueError
     project, task = data['project'], data['task']
     if (data['action'] != 'start' or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9 _-]{0,31}', project)
             or not task.strip() or len(task) > 160 or job and job['status'] == 'Running'):

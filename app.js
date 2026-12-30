@@ -96,6 +96,7 @@ const defaults = names.map((name, i) => ({
 }));
 state.team ??= structuredClone(defaults);
 state.audit ??= [];
+state.declined ??= [];
 state.team[8] ??= structuredClone(defaults[8]);
 state.queues[8] ??= seed()[8];
 function roster() {
@@ -120,16 +121,16 @@ function summary(i = slot) {
   const accepted = state.ledger.filter(
     (e) => e.local === local && e.key === key,
   );
-  const rejected = state.audit.filter(
+  const rejected = local ? state.declined.filter(e => e.slot === i).length : state.audit.filter(
     (e) => e.key === key && e.action === "Rejected" && !local,
   ).length;
   const count = accepted.length + rejected;
   return (
     accepted.length +
     " accepted · " +
-    (local ? "rejections untracked" : rejected + " rejected") +
+    (rejected + " rejected") +
     " · Review score " +
-    (count && !local
+    (count
       ? Math.round((100 * accepted.length) / count) + "%"
       : "unknown") +
     " · " +
@@ -138,7 +139,31 @@ function summary(i = slot) {
   );
 }
 roster();
+function declined(j) {
+  return local && state.declined.some(e => e.id === j.id);
+}
+function phase(j) {
+  if (local && api.disconnected) return "Connection lost";
+  if (!j) return local && !api.enabled ? "Offline" : "Idle";
+  if (paid(j)) return "Accepted";
+  if (declined(j)) return "Rejected";
+  return j.phase || (j.status === "Done" ? "Awaiting review" : j.status);
+}
+function diagnostics(j) {
+  if (!j.coding) return "";
+  const remaining = j.deadline && j.status === "Running" &&
+    j.phase !== "Checking output" && !api.disconnected
+    ? " · CLI timeout in " + Math.max(0, Math.ceil((j.deadline-Date.now())/1000)) + "s" : "";
+  return phase(j) + remaining + "\n" + (j.commands ?? 0) +
+    " commands · " + (j.nonzeroExits ?? 0) + " nonzero exits" +
+    (j.failure ? "\n" + j.failure : "");
+}
 function timing(j) {
+  if(local && api.disconnected) return "Last known state only · reconnecting";
+  const estimate = j.end || j.status === "Done" ? "finished" :
+    local ? "unknown" : j.status === "Paused" ? "paused" :
+    j.status === "Queued" ? "pending" : Math.ceil((25-j.step)*1.5)+"s estimated";
+
   return (
     "Started " +
     (j.started ? new Date(j.started).toLocaleTimeString() : "—") +
@@ -147,7 +172,7 @@ function timing(j) {
       ? Math.floor(((j.end || Date.now()) - j.started) / 1000) + "s elapsed"
       : "pending") +
     " · ETA " +
-    (local ? "unknown" : Math.ceil((25 - j.step) * 1.5) + "s estimated") +
+    estimate +
     " · Last " +
     (local
       ? j.events.at(-1)?.at || "—"
@@ -245,6 +270,7 @@ function outputEvidence(job) {
   return [
     result.files + " nonempty file(s) · " + result.bytes + " bytes",
     "Syntax passed · Python " + result.python + " · JSON " + result.json,
+    "Unsafe entries " + (result.unsafe ?? 0) + " · Blank " + (result.blank ?? 0),
     "Invalid " + result.invalid + " · Other formats unchecked " +
       (result.files - checked - result.invalid),
   ].join("\n");
@@ -267,6 +293,8 @@ function draw() {
           ? "Real file · fixed " + files[slot] + " recipe. Brief added as text."
           : "Runner offline. Start with --output NEW_DIRECTORY."
         : "Simulation only · synthetic events and checks";
+  if(local && api.disconnected) $("notice").textContent="Connection lost · showing last known records. Confirm status before retrying.";
+  $("assign").querySelector("button").disabled=local && (!api.enabled || !!api.disconnected);
   $("board").replaceChildren();
   $("projects").replaceChildren();
   const projects = new Set();
@@ -275,14 +303,14 @@ function draw() {
     if (a) projects.add(a.project);
     if (i >> 2 !== room) return;
     const desk = $("desks").children[i % 4];
-    desk.classList.toggle("busy", a?.status === "Running");
-    desk.lastChild.textContent = name + " · " + (a?.status || "Idle");
+    desk.classList.toggle("busy", a?.status === "Running" && !(local && api.disconnected));
+    desk.lastChild.textContent = name + " · " + (local ? phase(a) : a?.status || "Idle");
     let card = add("board", "button", name + "　/　" + roles[i], () =>
       select(i),
     );
     card.append(
       document.createElement("br"),
-      a ? a.project + " · " + a.task : "Available",
+      a ? a.project + " · " + a.task : phase(a),
     );
     if (!local && state.queues[i].length > 1)
       card.append(
@@ -296,7 +324,7 @@ function draw() {
   });
   projects.forEach((p) => add("projects", "option", p));
   // Keep the cancel target stable across event polls, even on slow GPUs.
-  const cancelId = local && j?.status === "Running" ? j.id : "";
+  const cancelId = local && !api.disconnected && j?.status === "Running" ? j.id : "";
   const retainCancel = cancelId && $("actions").dataset.cancel === cancelId;
   if (!retainCancel) $("actions").replaceChildren();
   $("actions").dataset.cancel = cancelId;
@@ -315,6 +343,7 @@ function draw() {
       "Scratch folder · " + j.id + " · review files locally",
     );
 
+  if (j.coding) add("work","div",diagnostics(j)).className="diagnostics";
   add("work", "p", timing(j));
   if (!local)
     add(
@@ -356,7 +385,9 @@ function draw() {
       });
     }
   }
-  if (j.status === "Done" && !paid(j) && (slot !== 8 || j.fixed))
+  const reviewable = j.status === "Done" && !paid(j) && !declined(j) &&
+    (!local || !api.disconnected) && (slot !== 8 || j.fixed);
+  if (reviewable)
     add(
       "actions",
       "button",
@@ -395,6 +426,17 @@ function draw() {
         }
       },
     );
+  if (local && reviewable) add("actions","button","Reject output",()=>{
+    if(!confirm("Record one rejected review? No points will be paid and no new run will start."))return;
+    state.declined.unshift({slot,id:j.id,at:new Date().toLocaleString(),project:j.project});
+    save();draw();
+  });
+  if (local && !api.disconnected && (declined(j) || ["Timed out","Failed","Cancelled"].includes(j.status)))
+    add("actions","button","Revise brief",()=>{
+      $("project").value=j.project;
+      $("task").value=j.task;
+      $("task").focus();
+    });
   if (!local && j.status === "Done")
     add("actions", "button", "Reject & rework", () => {
       const reason = prompt(
@@ -418,9 +460,9 @@ function draw() {
       save();
       draw();
     });
-  else if (j.status === "Running" && !retainCancel)
+  else if (j.status === "Running" && !retainCancel && !api.disconnected)
     add("actions", "button", "Cancel", () =>
-      post({ slot, action: "cancel", id: j.id }),
+      post({ slot, action: "cancel", id: j.id }).catch(()=>alert("Cancellation unconfirmed. Refresh the desk before retrying.")),
     );
   const log = local ? [...j.events].reverse() : j.events;
   $("code").textContent = local
@@ -436,12 +478,20 @@ function draw() {
 function paid(j) {
   return state.ledger.some((e) => e.id === j.id);
 }
+let refreshIndex = 0, lastApplied = 0;
 async function refresh() {
+  const ticket=++refreshIndex;
   try {
-    const res = await fetch("/state");
-    api = await res.json();
+    const res = await fetch("/state", {signal: AbortSignal.timeout(6000)});
+    if(!res.ok) throw Error();
+    const next=await res.json();
+    if (ticket <= lastApplied) return;
+    lastApplied = ticket;
+    api=next;
   } catch {
-    api = {};
+    if (ticket <= lastApplied) return;
+    lastApplied = ticket;
+    api = {...api,disconnected:true};
   }
   if (local) draw();
 }
@@ -473,8 +523,16 @@ async function dispatch(project, list) {
     await refresh();
     if (!local) return false;
     approveModel = api.model;
+    for (const entry of list) {
+      const prior = current(entry.i);
+      if (prior?.status === "Done" && !paid(prior) && !declined(prior)) {
+        alert("Review " + names[entry.i] + "’s last result before assigning new work.");
+        return false;
+      }
+      entry.previousJob = prior?.id ?? null;
+    }
     if (
-      !api.enabled ||
+      api.disconnected || !api.enabled ||
       list.some(({ i }) => current(i)?.status === "Running")
     ) {
       alert("Enable the runner and choose available desks.");
@@ -524,9 +582,9 @@ async function dispatch(project, list) {
   }
   pending = true;
   try {
-    for (const { i, task, ot, due } of list) {
+    for (const { i, task, ot, due, previousJob } of list) {
       if (requestedLocal)
-        await post({ slot: i, project, task, action: "start", approveModel });
+        await post({ slot: i, project, task, action: "start", approveModel, previousJob });
       else state.queues[i].push({ ...make(project, task), ot, due });
     }
     save();
@@ -556,6 +614,26 @@ $("manage").onclick = () => {
         " · " +
         (current(8)?.events[0]?.message || "No evidence yet"),
     );
+  const briefing=add("content","div","");
+  briefing.id="briefing";
+  add("briefing","h2",local ? "Local desk report" : "Simulation · desk report");
+  const attention=names.flatMap((name,i)=>{
+    const job=current(i);
+    if(!job || paid(job) || declined(job))return [];
+    const priority=["Failed","Timed out","Paused"].includes(job.status) ? 0 :
+      job.status==="Done"?1:2;
+    return [{i,job,name,priority}];
+  }).sort((a,b)=>a.priority-b.priority);
+  if(local && (!api.enabled || api.disconnected))add("briefing","p","Runner unavailable.");
+  else if(!attention.length)add("briefing","p","No open work.");
+  else for(const {name,i,job} of attention){
+    const item=add("briefing","button",name+" · "+phase(job)+" · "+job.project,()=>{
+      $("modal").close();select(i);
+    });
+    if(job.failure)item.append(document.createElement("br"),job.failure);
+    else if(!local)item.append(" · due "+(job.due||"13:00"));
+    else if(job.inspection)item.append(" · "+job.inspection.files+" file(s)");
+  }
   $("dept").selectedIndex = room;
   $("title").pattern = $("project").pattern;
   $("plan").oninput = () => $("proposal").replaceChildren();
@@ -650,6 +728,10 @@ $("pay").onclick = () => {
         " accepted",
     ),
   );
+  if(local && state.declined.length){
+    add("content","h2","Rejected · no points");
+    state.declined.forEach(e=>add("content","p",e.at+" · "+names[e.slot]+" · "+e.project));
+  }
   add("content", "h2", local ? "Owner verified" : "Synthetic checks");
   entries.forEach((e) =>
     add(
@@ -807,7 +889,7 @@ $("aris").onclick = async () => {
     : "✧ Office assistant";
   $("content").querySelector("p").textContent =
     (local ? "Local records" : "Simulated records") +
-    " only · Try a name, availability, overdue or focus.";
+    " only · Try a name, “near me”, “focus” or “failed”.";
   const field = $("ask").firstChild;
   $("route").onclick = () => {
     const brief = field.value;
@@ -819,10 +901,17 @@ $("aris").onclick = async () => {
     e.preventDefault();
     const query = field.value,
       q = query.toLowerCase();
-    const rows = names.map((name, i) => {
+    const nearby=/\b(near me|nearby|beside me|next to me)\b/.test(q);
+    const target=nearby ? window.office3D?.nearby : slot;
+    if(nearby && target==null){
+      $("answer").textContent="Walk closer to a desk or select an employee by name.";
+      return;
+    }
+    if(local&&api.disconnected){$("answer").textContent="Connection lost. Live status unavailable.";return}
+    const rows = names.slice(0,local?8:9).map((name, i) => {
       const j = current(i);
       const status =
-        j?.status ||
+        (j && (paid(j) || declined(j)) ? phase(j) : j?.status) ||
         (!local && state.team[i].vacant
           ? "Vacant"
           : local && !api.enabled
@@ -833,7 +922,7 @@ $("aris").onclick = async () => {
           ? [
               j.project,
               j.coding
-                ? "Codex scratch " +
+                ? diagnostics(j) + "\nCodex scratch " +
                   j.id +
                   " · " +
                   j.events
@@ -856,7 +945,7 @@ $("aris").onclick = async () => {
           : "No current task") +
         "\n" +
         summary(i) +
-        "\nBlockers unknown";
+        (j?.failure ? "\nBlocker · "+j.failure : "\nNo additional blockers recorded");
       return {
         name,
         role: roles[i],
@@ -871,16 +960,21 @@ $("aris").onclick = async () => {
       };
     });
     let answer;
-    if (api.assistant) {
+    if (/\b(failed|failures|errors|focus|priorities|review queue)\b/.test(q)) {
+      const filter=/failed|failures|errors/.test(q)?["Failed","Timed out"]:["Failed","Timed out","Paused","Done"];
+      answer=rows.flatMap((r,i)=>filter.includes(r.status)||r.late ?
+        [r.name+" · "+phase(current(i))+" · "+current(i).project+
+          (current(i).failure?" · "+current(i).failure:"")]:[]).join("\n")||"No matching open items.";
+    } else if (api.assistant) {
       const r = await fetch("/ask", {
         method: "POST",
         headers: { "X-Owner": api.token },
-        body: JSON.stringify({ query, rows, selected: slot }),
+        body: JSON.stringify({ query:nearby?"this employee":query, rows, selected: target }),
       });
       answer = r.ok ? await r.json() : "Assistant unavailable";
     } else {
       const matches = rows.filter((r) => q.includes(r.name.toLowerCase()));
-      const row = matches.length === 1 ? matches[0] : rows[slot];
+      const row = !nearby && matches.length === 1 ? matches[0] : rows[target];
       answer = /available|availability|focus|overdue/.test(q)
         ? rows
             .filter((r) =>
