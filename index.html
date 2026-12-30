@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>AgentFloor • HQ</title
+  ><link rel="stylesheet" href="office.css" />
+  <header>
+    <strong><i>▦</i> AgentFloor</strong
+    ><select id="mode" aria-label="Work mode">
+      <option>Demo · simulated</option>
+      <option>Local · templates</option></select
+    ><button id="aris">✧ Assistant</button><button id="pay">★ Ledger</button
+    ><button id="manage">+ Give Cobolt a goal</button>
+  </header>
+  <main>
+    <section>
+      <nav>
+        <button id="eng">01　Software Engineering</button
+        ><button id="game">02　Game Studio</button>
+      </nav>
+      <div id="floor">
+        <div class="wall"><b></b><span id="sign"></span><b></b></div>
+        <div id="desks"></div>
+        <div id="ceo"><small>YOU</small><em></em></div>
+      </div>
+      <footer>
+        W A S D　Move　 ·　 Enter　Inspect nearest　 ·　 Click floor to walk
+      </footer>
+      <h2>Project board</h2>
+      <div id="board"></div>
+    </section>
+    <aside>
+      <button id="hr" style="float: right">Team</button>
+      <div id="profile"></div>
+      <form id="assign">
+        <input
+          id="project"
+          required
+          maxlength="32"
+          pattern="[A-Za-z0-9][A-Za-z0-9 _\-]{0,31}"
+          placeholder="Project name"
+          aria-label="Project"
+          list="projects"
+        /><datalist id="projects"></datalist
+        ><input
+          id="task"
+          required
+          maxlength="160"
+          placeholder="Assign a task…"
+          aria-label="Task"
+        /><button>Assign</button>
+      </form>
+      <p id="notice"></p>
+      <div id="work"></div>
+      <div id="actions"></div>
+      <h2>Work stream</h2>
+      <pre id="code"></pre>
+      <div id="events"></div>
+    </aside>
+  </main>
+  <dialog id="modal">
+    <button id="close" aria-label="Close">×</button>
+    <div id="content"></div>
+  </dialog>
+  <script src="app.js"></script>
+</html>
