@@ -51,6 +51,12 @@ const habits = [
   "Playful · I block out keyframes",
   "Persistent · I try edge cases first",
 ];
+names.push("Vale")
+roles.push("Senior Cybersecurity Lead")
+files.push("review.fixture")
+samples.push("Check dependency pins and privacy defaults")
+snippets.push("fixture.telemetry = false")
+habits.push("Reports to Cobolt · I require retests. Secure coding, privacy, dependency and secret hygiene.")
 const points = (e) => 20 + (e.ot ? 10 : 0);
 const time = () => new Date().toLocaleTimeString();
 const make = (project, task) => ({
@@ -88,6 +94,8 @@ const defaults = names.map((name, i) => ({
 }));
 state.team ??= structuredClone(defaults);
 state.audit ??= [];
+state.team[8]??=structuredClone(defaults[8])
+state.queues[8]??=seed()[8]
 function roster() {
   (local ? defaults : state.team).forEach((a, i) => {
     names[i] = a.name;
@@ -188,7 +196,7 @@ function walk(a, b) {
   $("ceo").style.top = y + "%";
 }
 function select(i, move = true) {
-  room = i >> 2;
+  if(i!==8)room = i >> 2;
   slot = i;
   if (move) walk(i % 2 ? 53 : 47, i % 4 < 2 ? 47 : 85);
   $("project").value = current(i)?.project || "";
@@ -224,6 +232,8 @@ function select(i, move = true) {
   draw();
 }
 function draw() {
+  $("specialist").hidden=local
+  $("specialist").textContent="◇ "+names[8]+" · Security · "+(current(8)?.status||"Idle")
   const j = current(slot),
     q = state.queues[slot];
   $("notice").textContent = local
@@ -297,7 +307,18 @@ function draw() {
         },
       );
   }
-  if (j.status === "Done" && !paid(j))
+  if(!local&&slot===8){
+    const report=fixtureReview(!!j.fixed)
+    add("work","p","Fixture only · "+report.join(" · "))
+    if(report.length>1&&j.status==="Done"){
+      add("actions","button","Remediate & retest",()=>{
+        j.fixed=true
+        event(j,fixtureReview(true).join(" · "))
+        save();draw()
+      })
+    }
+  }
+  if (j.status === "Done" && !paid(j) && (slot!==8||j.fixed))
     add(
       "actions",
       "button",
@@ -388,6 +409,7 @@ async function post(data) {
   await refresh();
 }
 async function dispatch(project, list) {
+  if(local&&list.some(a=>a.i===8)){alert("Security is fixture-only");return false}
   if (
     pending ||
     !project.trim() ||
@@ -465,6 +487,7 @@ $("assign").onsubmit = async (e) => {
 $("manage").onclick = () => {
   $("content").innerHTML =
     '<h1>Cobolt</h1><p>Department head · local rules, no ChatGPT connection</p><form id="plan"><select id="dept"><option>Software Engineering</option><option>Game Studio</option></select><input required id="title" placeholder="New or existing project" maxlength="32"><input required id="goal" placeholder="Your goal" maxlength="100"><button>Plan work</button></form><div id="proposal"></div>';
+  if(!local)add("content","p","Security desk · "+names[8]+" · "+(current(8)?.events[0]?.message||"No evidence yet"))
   $("dept").selectedIndex = room;
   $("title").pattern = $("project").pattern;
   $("plan").oninput = () => $("proposal").replaceChildren();
@@ -491,7 +514,7 @@ $("manage").onclick = () => {
           (local ? "" : " · " + state.queues[k].length + "/3 slots used"),
       );
       const who = add("proposal", "select", "");
-      names.forEach((n, i) =>
+      names.slice(0,local?8:9).forEach((n, i) =>
         who.add(
           new Option(n + " · " + roles[i] + (local ? " / " + files[i] : ""), i),
         ),
@@ -567,6 +590,7 @@ $("pay").onclick = () => {
 };
 $("close").onclick = () => $("modal").close();
 $("mode").onchange = async () => {
+  if(slot===8)slot=room*4;
   local = !!$("mode").selectedIndex;
   roster();
   await refresh();
@@ -596,6 +620,17 @@ document.onkeydown = (e) => {
   if (k === "enter" && !e.target.matches("button"))
     select(room * 4 + (x > 50 ? 1 : 0) + (y > 58 ? 2 : 0), false);
 };
+const specialist=add("desks","button","Security",()=>select(8))
+specialist.id="specialist"
+$("game").after(specialist)
+function fixtureReview(fixed){
+ const fixture={pin:fixed?"1.0.0":"*",telemetry:!fixed,secretPlaceholder:!fixed}
+ const report=[]
+ if(fixture.pin==="*")report.push("Medium · unpinned dependency")
+ if(fixture.telemetry)report.push("Medium · telemetry enabled")
+ if(fixture.secretPlaceholder)report.push("High · synthetic secret marker")
+ return report.length?report:["Retested · fixture pinned, telemetry off, marker removed"]
+}
 walk(x, y);
 select(0, false);
 setInterval(() => (local ? refresh() : tick()), 1500);

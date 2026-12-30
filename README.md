@@ -55,3 +55,9 @@ python3 test.py
 Set CHROME to an existing Chromium executable if needed. Add --shots to refresh screenshots. Tests exercise studio dispatch, review, points, staff transitions, storage, assistant handoff and temporary output generation/cancellation.
 
 Next steps include collision-aware walking, accessible focus preservation during board updates, richer task-specific simulation, automated checks of generated files and a separately authorized AI provider adapter. Contributions welcome under [MIT](LICENSE).
+
+### Shared security desk
+
+Vale reports to Cobolt in both demo rooms. Assign a review at the Security desk or redirect a proposal there. Acceptance is blocked until **Remediate & retest** checks an in-memory fixture for a dependency pin, privacy opt-in and a synthetic secret marker. These checks only cover the fixture. No source is scanned. No external plugin is connected.
+
+A future defensive adapter should implement review({approvedProjectId, revision, checks}) returning {tool, revision, findings: [{severity, evidence, remediation, retestStatus}]}. Require explicit workspace and revision approval before each run, restrict evidence to redacted summaries, and fail closed on missing results. This interface is a design contract only.

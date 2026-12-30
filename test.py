@@ -55,6 +55,13 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         for i,v in enumerate(['Sky','Artist','Curious painter']):p.locator('#content input').nth(i).fill(v)
         p.click('#content form button')
         assert 'Sky' in p.inner_text('#profile')
+        p.click('#specialist')
+        p.evaluate('for(let n=0;n<25;n++)tick()')
+        assert 'Accept' not in p.inner_text('#actions')
+        p.get_by_text('Remediate & retest').click()
+        assert 'Retested' in p.inner_text('#work')
+        p.get_by_text('Accept +20').click()
+        p.click('#game')
         p.select_option('#mode',index=1)
         p.wait_for_selector('text=Real file')
         for desk in [0,1]:
