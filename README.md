@@ -14,11 +14,11 @@ python3 server.py
 
 Open **http://127.0.0.1:8741** in one tab. No packages, keys, accounts or remote calls are required. Stop with Ctrl+C.
 
-- Walk with WASD or click the floor. Press Enter to inspect the nearest desk, or select its model or nameplate. Use the department buttons to change rooms.
+- Walk with WASD or click the floor. Approach a desk and choose the nearby inspection prompt or press Enter after walking. Ask the assistant “Who is near me?” to check proximity without changing your selected employee. An ambiguous position prompts you to move closer. Use the department buttons to change rooms.
 - In **Demo**, all eight employees progress concurrently while the page is open. Orbit is a fictional example. Code, checks and dialogue are scripted. Switch back from Local to resume the simulation.
 - Use **Give Cobolt a goal**, select the department and name your project. Edit the four role briefs, deselect unnecessary ones or change their owners before approval. Cobolt uses fixed rules and has no connection to ChatGPT.
 - Each simulated queue has two normal slots and one optional overtime slot. Cancel seeded tasks to make space. Times are shift labels for a rolling queue. A task targets 25 ticks of 1.5 seconds. Pauses or browser throttling can make it late.
-- Inspect evidence and accept, reject with a reason to restart the simulation, or cancel. The virtual ledger starts at 100 points per employee and adds 20 for accepted work plus 10 for approved overtime. There is no payout. Review score measures acceptance rate, not code correctness.
+- Inspect evidence and accept, reject with a reason to restart the simulation, or cancel. The virtual ledger starts at 100 points per employee and adds 20 for accepted work plus 10 for approved overtime. There is no payout. Review score is accepted decisions divided by all explicit review decisions, with separate local and simulated records. No decisions means unknown. Infrastructure failures, cancelled work, timeouts and nonzero command exits never lower the score automatically.
 - **Team** keeps a local audit of simulated hiring, departures and rejections. Retiring or firing cancels the simulation queue and opens that seat for recruitment. Desk templates remain fixed. Local workers have separate identities.
 - **Assistant** summarizes the selected desk or a named employee, availability, overdue work and focus items. Send a brief to Cobolt for review. The public fallback needs no private modules.
 
@@ -47,11 +47,17 @@ python3 server.py --codex ../fresh-scratch /absolute/path/to/native/codex YOUR_L
 
 At **http://127.0.0.1:8741** choose Local. Confirm the Codex model label. Assign one desk a brief such as “Implement a Python CSV total calculator and write and run two unit tests.” Alternatively, approve distinct roles in Cobolt's plan. The final confirmation lists every brief before submission. Declining sends none. Each worker gets its role and brief via stdin. Only send information you authorize your local service to process. Project names group results in the UI. Every launch starts empty in a unique folder under the chosen root. No existing source import, shared checkout or automatic merge. The folder ID appears on the desk.
 
+### Reviewing a run
+
+Open Cobolt for a snapshot of outstanding work across departments. Select a row to inspect that desk. Ask the assistant about “failures” or “focus” to see items that need attention. The CLI countdown is a timeout, not a predicted finish time. Local ETA stays unknown during execution. A lost connection leaves the last snapshot visible and disables launches and reviews until reconnected.
+
+Accept or reject a completed local result before replacing it. Rejection records a review without awarding points. **Revise brief** copies the prior task into the form without submitting it. A new launch always requires confirmation and starts in an empty directory. Review history is browser-local. Run state is in memory, so use one tab and finish reviews before restarting the server.
+
 ### What the evidence means
 
 The desk, assistant and accepted-work ledger report file counts, total bytes and syntax results without exposing file names or contents. After a clean CLI exit, a separate resource-limited Python process compiles UTF-8 Python source in memory and parses JSON. It never imports or executes generated code. Other formats count as unchecked. The owner must verify behavior and tests before awarding points.
 
-The check skips hidden entries, symlinks, multiply linked files, empty files, node_modules and __pycache__. It fails closed above 1,024 entries, 12 nested directories, 256 KiB per checked file or 2 MiB of combined checked source. Parser errors, timeout or an incomplete check prevent acceptance. Results describe the completed run, not subsequent edits. Run `python3 test_output.py -v` for offline fixture checks.
+Blank files, hidden entries, node_modules and __pycache__ do not count as deliverables. Symlinks, multiply linked files and special files block acceptance even in ignored directories. Inspection fails closed above 1,024 entries, 12 nested directories, 16 MiB of visible files, 256 KiB per checked file or 2 MiB of combined checked source. Parser errors, timeout or an incomplete check prevent acceptance. Results describe the completed run, not subsequent edits. Run `python3 test_output.py -v` for offline fixture checks.
 
 - The CLI runs with a clean environment, disposable home, fixed argument list, no shell, no inherited provider credentials, ignored user configuration and rules, and ephemeral sessions. Bubblewrap gives it a private PID namespace, read-only system tools and a single writable host task folder. The trusted CLI shares host networking to reach Ollama. Codex applies workspace-write, disabled command networking and web search, and never grants interactive escalations. This does not isolate an untrusted CLI or provide a CPU/disk quota.
 - Desks and assistant queries show timestamps, safe event categories, exit codes and reported file-change counts. Commands, paths, model text, reasoning, stderr and raw tool output are never copied to the UI. Briefs and project labels remain visible locally. Do not include secrets.
@@ -86,6 +92,7 @@ python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 test.py
 python3 test_scene.py
+python3 -m unittest test_output test_lifecycle test_coding
 ```
 
 Set CHROME to an existing Chromium executable if needed. Run `python3 test_scene.py --shots` to refresh the 3D screenshots with WebGL2 enabled. Tests exercise studio dispatch, review, points, staff transitions, storage, assistant handoff and temporary output generation/cancellation.

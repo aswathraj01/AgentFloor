@@ -428,14 +428,53 @@
     }
     for (let n = best; n; n = n.prev) path.unshift(n);
   }
-  function nearest() {
-    if (!local && pos.z < -2.87) return 8;
-    const distance = ([x, z]) => Math.hypot(pos.x - x, pos.z - z);
-    return (
-      corners.map(distance).indexOf(Math.min(...corners.map(distance))) +
-      room * 4
-    );
+  // Use the same physical desk for the interaction cue and Enter key.
+  function proximity() {
+    const candidates = corners.map(([x, z], i) => ({
+      id: room * 4 + i,
+      distance: Math.hypot(pos.x - x, pos.z - z),
+      range: 3.2,
+    }));
+    if (!local) candidates.push({
+      id: 8,
+      distance: Math.hypot(pos.x, pos.z + 4.03),
+      range: 1.65,
+    });
+    candidates.sort((a, b) => a.distance - b.distance);
+    const [first, second] = candidates;
+    const clear = second.distance - first.distance > 0.06;
+    return {
+      closest: first.id,
+      nearby: clear && first.distance <= first.range ? first.id : null,
+    };
   }
+
+  const prompt = add("floor", "button", "", () => {
+    const id = proximity().nearby;
+    if (id === null) return;
+    select(id, false);
+    if (matchMedia("(max-width:900px)").matches)
+      $("profile").scrollIntoView({ block: "start" });
+  });
+  prompt.id = "nearbyDesk";
+  prompt.hidden = true;
+  prompt.style.cssText = [
+    "position:absolute", "top:10px", "left:50%", "transform:translateX(-50%)",
+    "z-index:3", "max-width:95%", "overflow:hidden", "text-overflow:ellipsis",
+    "white-space:nowrap", "padding:8px 12px", "border-radius:20px",
+    "background:#152a31f5", "border:1px solid #8de9cb", "color:#c1ffe7",
+    "box-shadow:0 4px 16px #0003", "font-size:clamp(11px,1.6cqw,14px)",
+  ].join(";");
+  function updatePrompt() {
+    const id = proximity().nearby;
+    prompt.hidden = id === null;
+    if (id === null) return;
+    const status = !local && state.team[id].vacant ? "Vacant" :
+      local ? phase(current(id)) : current(id)?.status || "Idle";
+    const text = "↵ Inspect " + names[id] + " · " + roles[id] + " · " + status;
+    if (text !== prompt.textContent) prompt.textContent = text;
+  }
+
   const held = new Set();
   function press(e) {
     if (
@@ -457,7 +496,7 @@
       yaw += k === "q" ? -0.13 : 0.13;
       updateCamera();
     }
-    if (k === "enter" && !e.target.matches("button")) select(nearest(), false);
+    if (k === "enter" && !e.target.matches("button")) select(proximity().closest, false);
   }
   function release(e) {
     held.delete(e.key.toLowerCase());
@@ -593,6 +632,7 @@
     }
     const moving = held.size || path.length;
     move(dt, t);
+    if (moving || dirty) updatePrompt();
     if (dirty)
       corners.forEach(([a, b], i) =>
         label(
@@ -616,7 +656,7 @@
     rooms[room].employees.forEach((worker, k) => {
       const i = room * 4 + k,
         job = current(i),
-        busy = job?.status === "Running";
+        busy = job?.status === "Running" && !(local && api.disconnected);
       worker.body.visible = local || !state.team[i].vacant;
       const motion = busy && !reduced;
       active ||= motion;
@@ -641,6 +681,9 @@
       if (i === 8 && walk) route(0, -3);
       else if (i < 8 && walk) route(i % 2 ? 0.87 : -0.87, corners[i % 4][1]);
     },
+    get nearby() {
+      return proximity().nearby;
+    },
     get position() {
       return [pos.x, pos.z];
     },
@@ -655,6 +698,7 @@
     window.office3D = null;
     canvas.remove();
     tag.remove();
+    prompt.remove();
     observer.disconnect();
     repaint.disconnect();
     floor.classList.remove("spatial");
