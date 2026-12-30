@@ -49,9 +49,13 @@ At **http://127.0.0.1:8741** choose Local. Confirm the Codex model label. Assign
 
 ### What the evidence means
 
+The desk, assistant and accepted-work ledger report file counts, total bytes and syntax results without exposing file names or contents. After a clean CLI exit, a separate resource-limited Python process compiles UTF-8 Python source in memory and parses JSON. It never imports or executes generated code. Other formats count as unchecked. The owner must verify behavior and tests before awarding points.
+
+The check skips hidden entries, symlinks, multiply linked files, empty files, node_modules and __pycache__. It fails closed above 1,024 entries, 12 nested directories, 256 KiB per checked file or 2 MiB of combined checked source. Parser errors, timeout or an incomplete check prevent acceptance. Results describe the completed run, not subsequent edits. Run `python3 test_output.py -v` for offline fixture checks.
+
 - The CLI runs with a clean environment, disposable home, fixed argument list, no shell, no inherited provider credentials, ignored user configuration and rules, and ephemeral sessions. Bubblewrap gives it a private PID namespace, read-only system tools and a single writable host task folder. The trusted CLI shares host networking to reach Ollama. Codex applies workspace-write, disabled command networking and web search, and never grants interactive escalations. This does not isolate an untrusted CLI or provide a CPU/disk quota.
 - Desks and assistant queries show timestamps, safe event categories, exit codes and reported file-change counts. Commands, paths, model text, reasoning, stderr and raw tool output are never copied to the UI. Briefs and project labels remain visible locally. Do not include secrets.
-- **Done** requires a successful process exit, a completed turn without error and an output entry. It says nothing about correctness. Inspect scratch files as untrusted code and independently check results before awarding points. A test command exiting successfully is not proof of full coverage.
+- **Done** requires a successful process exit, a completed turn without error, at least one nonempty regular deliverable file and no failed output checks. It says nothing about correctness. Inspect scratch files as untrusted code and independently check results before awarding points. A test command exiting successfully is not proof of full coverage.
 - Cancel stops the isolated process group. Automatic timeout is five minutes per task. Partial files remain for inspection. Relaunches use a new folder. Closing a tab alone does not cancel work. Stop the server with Ctrl+C.
 - Run `python3 test_coding.py -v` with Linux bubblewrap and the browser dependencies described below. These tests use an offline fixture, including two overlapping tasks, rejected consent, timeout, descendant cleanup, failure, event filtering and assistant lookup. No provider connection is needed.
 

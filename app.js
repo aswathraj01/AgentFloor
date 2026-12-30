@@ -234,6 +234,22 @@ function select(i, move = true) {
   }
   draw();
 }
+function outputEvidence(job) {
+  const result = job.inspection;
+  if (!result) {
+    return job.status === "Running"
+      ? "Output check pending"
+      : "No completed output check";
+  }
+  const checked = result.python + result.json;
+  return [
+    result.files + " nonempty file(s) · " + result.bytes + " bytes",
+    "Syntax passed · Python " + result.python + " · JSON " + result.json,
+    "Invalid " + result.invalid + " · Other formats unchecked " +
+      (result.files - checked - result.invalid),
+  ].join("\n");
+}
+
 function draw() {
   $("specialist").hidden = local;
   $("specialist").textContent =
@@ -349,7 +365,10 @@ function draw() {
         if (
           local &&
           !confirm(
-            "Have you reviewed the generated file and verified its outcome and tests? Award 20 virtual points?",
+            j.coding
+              ? outputEvidence(j) +
+                "\nSyntax checks cannot verify behavior. Have you inspected the files and independently verified the requested behavior and tests? Award 20 virtual points?"
+              : "Have you reviewed the generated file and verified its outcome and tests? Award 20 virtual points?",
           )
         )
           return;
@@ -360,6 +379,7 @@ function draw() {
             ot: !!j.ot,
             id: j.id,
             slot,
+            inspection: j.coding ? j.inspection : undefined,
             task: j.coding ? "Codex " + j.id : j.task,
             project: j.project,
             at: new Date().toLocaleString(),
@@ -405,7 +425,8 @@ function draw() {
   const log = local ? [...j.events].reverse() : j.events;
   $("code").textContent = local
     ? j.coding
-      ? "CLI evidence only · tests unverified"
+      ? outputEvidence(j) +
+        (paid(j) ? "\nOwner verified · no automated test verdict" : "\nBehavioral tests unverified")
       : log.find((e) => e.code)?.code || "—"
     : files[slot] + "\n\n" + snippets[slot].slice(0, j.step * 2);
   log.forEach((e) =>
@@ -640,7 +661,8 @@ $("pay").onclick = () => {
         (e.ot ? " +20 +10 OT (2h) · " : " +20 · ") +
         e.project +
         " / " +
-        e.task,
+        e.task +
+        (e.inspection ? " · " + outputEvidence(e) : ""),
     ),
   );
   $("modal").showModal();
@@ -822,7 +844,9 @@ $("aris").onclick = async () => {
               j.task,
               timing(j),
               local
-                ? "Tests unknown"
+                ? j.coding
+                  ? outputEvidence(j) + (paid(j) ? " · owner verified" : " · behavioral tests unverified")
+                  : "Tests unknown"
                 : "Due " +
                   (j.due || "13:00") +
                   " · revisions " +

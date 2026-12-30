@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -83,12 +84,31 @@ def stop(job, status):
     if job['status'] != 'Running':
         return
     try:
-        os.killpg(job['process'].pid, signal.SIGKILL)
+        if job['process'].returncode is None:
+            os.killpg(job['process'].pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
     job['status'] = status
     job['end'] = int(time.time()*1000)
     record(job, status)
+
+
+def review(folder):
+    """Inspect after the process exits. Never return source, paths or diagnostics."""
+    try:
+        child = subprocess.run(
+            [sys.executable, '-I', '-S', '-B',
+             str(Path(__file__).with_name('inspect_output.py')), str(folder)],
+            env={}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, timeout=4, check=True)
+        report = json.loads(child.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False, None, 'Output check unavailable or limit exceeded'
+    if not report['files']:
+        return False, report, 'No nonempty deliverable files found'
+    if report['invalid']:
+        return False, report, 'Syntax check failed · revise output'
+    return True, report, 'Output inspected · owner review required'
 
 
 def monitor(job, lock, folder, seconds):
@@ -114,17 +134,22 @@ def monitor(job, lock, folder, seconds):
                     if message:
                         record(job, message)
         result = proc.wait()
+        timer.cancel()
         with lock:
             if job['status'] != 'Running':
                 return
-            with os.scandir(folder) as entries:
-                created = any(e.is_file(follow_symlinks=False) or
-                              e.is_dir(follow_symlinks=False) for e in entries)
-            ok = complete and not failed and result == 0 and created
+            record(job, 'CLI exited · inspecting output')
+        if complete and not failed and result == 0:
+            ok, report, message = review(folder)
+        else:
+            ok, report, message = False, None, 'CLI did not complete successfully'
+        with lock:
+            if job['status'] != 'Running':
+                return
+            job['inspection'] = report
             job['status'] = 'Done' if ok else 'Failed'
             job['end'] = int(time.time()*1000)
-            record(job, 'Output present · review required' if ok else
-                   'No verified completion · inspect scratch directory')
+            record(job, message)
     except Exception:
         with lock:
             stop(job, 'Failed')

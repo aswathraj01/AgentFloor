@@ -37,7 +37,15 @@ if text=='wait':
 if text=='fail':
     emit('turn.failed')
     sys.exit()
-open('result.txt','w').write(text)
+if text=='invalid':
+    open('PRIVATE_MARKER.py','w').write('def broken(')
+elif text=='Build':
+    os.mkdir('src')
+    open('src/PRIVATE_MARKER.py','w').write('def add(x,y): return x+y')
+elif text=='empty':
+    os.mkdir('src')
+else:
+    open('result.txt','w').write(text)
 emit('item.completed',item=dict(type='file_change',changes=[dict(path='PRIVATE_MARKER')]))
 emit('turn.completed')
 '''
@@ -77,6 +85,14 @@ class Coding(unittest.TestCase):
         self.assertNotIn('PRIVATE_MARKER',str(two['events']))
         self.assertIn('1 file change',str(two['events']))
 
+    def test_cli_success_is_insufficient(self):
+        empty = self.start('empty','empty')
+        bad = self.start('invalid','bad')
+        self.wait(lambda:empty['status']=='Failed' and bad['status']=='Failed')
+        self.assertEqual(empty['inspection']['files'],0)
+        self.assertEqual(bad['inspection']['invalid'],1)
+        self.assertNotIn('PRIVATE_MARKER',str(bad['events']))
+
     def test_timeout_and_failure(self):
         one = self.start('wait','one',1)
         two = self.start('fail','two')
@@ -96,7 +112,7 @@ class Coding(unittest.TestCase):
             self.assertIn(b'127.0.0.1',server.stdout.readline())
             with sync_playwright() as pw:
                 browser=pw.chromium.launch(executable_path=os.getenv('CHROME'))
-                p=browser.new_page()
+                p=browser.new_page(reduced_motion='reduce')
                 p.set_default_timeout(12000)
                 p.goto('http://127.0.0.1:8741')
                 p.select_option('#mode',index=1)
@@ -114,12 +130,24 @@ class Coding(unittest.TestCase):
                 p.fill('#task','Build')
                 p.click('#assign button')
                 p.wait_for_selector('text=1 file change')
+                p.wait_for_selector('#code:has-text("Python 1")')
+                self.assertIn('Behavioral tests unverified',p.inner_text('#code'))
                 self.assertNotIn('PRIVATE_MARKER',p.inner_text('body'))
                 p.click('#aris')
                 p.fill('#ask input','What is that employee doing?')
                 p.click('#ask button')
                 p.wait_for_selector('#answer:has-text("Codex scratch")')
+                self.assertIn('Python 1',p.inner_text('#answer'))
                 p.click('#close')
+                p.get_by_text('Verify & accept',exact=True).click()
+                p.click('#pay')
+                self.assertIn('Python 1',p.inner_text('#content'))
+                p.click('#close')
+                p.fill('#task','invalid')
+                p.click('#assign button')
+                p.wait_for_selector('#code:has-text("Invalid 1")')
+                self.assertNotIn('Verify & accept',p.inner_text('#actions'))
+                self.assertNotIn('PRIVATE_MARKER',p.inner_text('body'))
                 p.locator('.desk').first.click()
                 p.get_by_text('Cancel',exact=True).click()
                 p.wait_for_selector('text=Example / Cancelled')
