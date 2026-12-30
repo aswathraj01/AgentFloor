@@ -1,5 +1,5 @@
 """Single owner loopback service. Workers only produce text."""
-import time, json, os, re, secrets, subprocess, sys, threading
+import concurrent.futures, coding, signal, time, json, os, re, secrets, subprocess, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -10,6 +10,8 @@ jobs = {}
 lock = threading.Lock()
 root = None
 assistant = None
+config = None
+launcher = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
 
 def run(slot, job, fd):
@@ -44,6 +46,9 @@ def action(data):
     job = jobs.get(slot)
     if data['action'] == 'cancel':
         if job and job['id'] == data['id'] and job['status'] == 'Running':
+            if job.get('coding'):
+                coding.stop(job,'Cancelled')
+                return
             job['status'] = 'Cancelled'
             job["end"]=int(time.time()*1000)
             job['process'].terminate()
@@ -53,6 +58,13 @@ def action(data):
             or not task.strip() or len(task) > 160 or job and job['status'] == 'Running'):
         raise ValueError
     uid = secrets.token_hex(6)
+    if config:
+        if data.get('approveModel') != config[1]:
+            raise ValueError
+        jobs[slot] = launcher.submit(coding.launch, config, root, slot, project, task, uid, lock).result()
+        return
+    if data.get('approveModel'):
+        raise ValueError
     folder = root / project
     folder.mkdir(mode=0o700, exist_ok=True)
     fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -84,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/state':
             with lock:
                 public = {i:{k:v for k,v in j.items() if k!='process'} for i,j in jobs.items()}
-                return self.reply(json.dumps(dict(assistant=bool(assistant),enabled=bool(root), token=TOKEN, jobs=public)))
+                return self.reply(json.dumps(dict(model=config[1] if config else None, assistant=bool(assistant),enabled=bool(root), token=TOKEN, jobs=public)))
         mime = {'/':'text/html', '/app.js':'text/javascript', '/office.css':'text/css'}.get(self.path)
         if mime:
             return self.reply((BASE/(self.path[1:] or 'index.html')).read_text(), mime)
@@ -113,10 +125,33 @@ if __name__ == '__main__':
     if os.getenv("AGENTFLOOR_ASSISTANT"):
         import runpy
         assistant=runpy.run_path(os.environ["AGENTFLOOR_ASSISTANT"])["answer"]
-    if len(sys.argv) > 1:
+    if len(sys.argv)==5 and sys.argv[1]=='--codex':
+        if sys.platform!='linux':
+            sys.exit('Coding disabled: Linux with bubblewrap required')
+        root = Path(sys.argv[2]).absolute()
+        config = (Path(sys.argv[3]),sys.argv[4])
+        try:
+            root.mkdir(mode=0o700)
+            coding.check(*config,root)
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            sys.exit('Coding disabled: '+str(exc))
+        print('Codex · confirm each local Ollama job in the browser',flush=True)
+    elif len(sys.argv) > 1:
         if len(sys.argv)!=3 or sys.argv[1]!='--output' or os.name!='posix':
             sys.exit('Usage on POSIX: python3 server.py --output NEW_DIRECTORY')
         root = Path(sys.argv[2]).absolute()
         root.mkdir(mode=0o700)
     print('http://'+HOST, flush=True)
-    ThreadingHTTPServer(('127.0.0.1',8741),Handler).serve_forever()
+    def shutdown(*args):
+        raise SystemExit
+    signal.signal(signal.SIGTERM,shutdown)
+    with ThreadingHTTPServer(('127.0.0.1',8741),Handler) as server:
+        try:
+            server.serve_forever()
+        finally:
+            with lock:
+                for job in jobs.values():
+                    if job.get('coding'):
+                        coding.stop(job,'Cancelled')
+                    elif job['status']=='Running':
+                        job['process'].terminate()

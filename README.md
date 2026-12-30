@@ -24,6 +24,31 @@ Open **http://127.0.0.1:8741** in one tab. No packages, keys, accounts or remote
 
 ![Game Studio demo](studio.png)
 
+## Optional coding employees · experimental Linux adapter
+
+Default startup never invokes Codex. Choose **one** runner at server startup. The local generator below still works without a model. Coding mode uses [Codex CLI non-interactive JSONL](https://developers.openai.com/codex/noninteractive/) with the [local OSS provider and approval flags](https://developers.openai.com/codex/cli/reference/). Live model compatibility is pending. Offline tests exercise the process boundary, parser and UI with a fake executable.
+
+### Before enabling
+
+1. Use a trusted, single-user Linux machine with merged /usr, /usr/bin/bwrap, user namespaces and nested network/PID sandbox support. Keep secrets out of /usr. Run as an ordinary user.
+2. Supply your own trusted standalone native Codex CLI binary. A package manager's JavaScript launcher will not work inside the minimal filesystem. Check its absolute path and version. The startup check runs help and a disposable sandboxed touch probe. An incompatible CLI or blocked namespace stops startup. Keep protections enabled and use demo mode on unsupported hosts.
+3. Run your own authorized, **local-only** Ollama service on loopback port 11434 with an already installed tool-capable model. Use the exact local tag from `ollama list`. Disable cloud features and remote forwarding in your service. Only use this on a machine where outbound access is restricted appropriately. The adapter does not verify how your Ollama daemon serves a tag. The provider may fetch missing weights. No API keys or ChatGPT sign-in are required by AgentFloor.
+4. Choose a fresh scratch directory outside all projects. Replace both example values below. Never point the executable option at an untrusted program.
+
+```sh
+python3 server.py --codex ../fresh-scratch /absolute/path/to/native/codex YOUR_LOCAL_MODEL_TAG
+```
+
+At **http://127.0.0.1:8741** choose Local. Confirm the Codex model label. Assign one desk a brief such as “Implement a Python CSV total calculator and write and run two unit tests.” Alternatively, approve distinct roles in Cobolt's plan. The final confirmation lists every brief before submission. Declining sends none. Each worker gets its role and brief via stdin. Only send information you authorize your local service to process. Project names group results in the UI. Every launch starts empty in a unique folder under the chosen root. No existing source import, shared checkout or automatic merge. The folder ID appears on the desk.
+
+### What the evidence means
+
+- The CLI runs with a clean environment, disposable home, fixed argument list, no shell, no inherited provider credentials, ignored user configuration and rules, and ephemeral sessions. Bubblewrap gives it a private PID namespace, read-only system tools and a single writable host task folder. The trusted CLI shares host networking to reach Ollama. Codex applies workspace-write, disabled command networking and web search, and never grants interactive escalations. This does not isolate an untrusted CLI or provide a CPU/disk quota.
+- Desks and assistant queries show timestamps, safe event categories, exit codes and reported file-change counts. Commands, paths, model text, reasoning, stderr and raw tool output are never copied to the UI. Briefs and project labels remain visible locally. Do not include secrets.
+- **Done** requires a successful process exit, a completed turn without error and an output entry. It says nothing about correctness. Inspect scratch files as untrusted code and independently check results before awarding points. A test command exiting successfully is not proof of full coverage.
+- Cancel stops the isolated process group. Automatic timeout is five minutes per task. Partial files remain for inspection. Relaunches use a new folder. Closing a tab alone does not cancel work. Stop the server with Ctrl+C.
+- Run `python3 test_coding.py -v` with Linux bubblewrap and the browser dependencies described below. These tests use an offline fixture, including two overlapping tasks, rejected consent, timeout, descendant cleanup, failure, event filtering and assistant lookup. No provider connection is needed.
+
 ## Optional local generator
 
 On Linux or macOS choose a **new** directory outside the checkout.
@@ -54,7 +79,7 @@ python3 test.py
 
 Set CHROME to an existing Chromium executable if needed. Add --shots to refresh screenshots. Tests exercise studio dispatch, review, points, staff transitions, storage, assistant handoff and temporary output generation/cancellation.
 
-Next steps include collision-aware walking, accessible focus preservation during board updates, richer task-specific simulation, automated checks of generated files and a separately authorized AI provider adapter. Contributions welcome under [MIT](LICENSE).
+Next steps include collision-aware walking, accessible focus preservation during board updates, richer task-specific simulation, automated checks of generated files and additional authorized coding providers. Contributions welcome under [MIT](LICENSE).
 
 ### Shared security desk
 

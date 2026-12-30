@@ -236,7 +236,10 @@ function draw() {
   $("specialist").textContent="◇ "+names[8]+" · Security · "+(current(8)?.status||"Idle")
   const j = current(slot),
     q = state.queues[slot];
-  $("notice").textContent = local
+  $("mode").options[1].textContent=api.model?"Local · Codex":"Local · templates"
+  $("notice").textContent = local && api.model
+    ? "Codex / Ollama · "+api.model+" · isolated scratch · 5 min limit"
+    : local
     ? api.enabled
       ? "Real file · fixed " + files[slot] + " recipe. Brief added as text."
       : "Runner offline. Start with --output NEW_DIRECTORY."
@@ -278,6 +281,8 @@ function draw() {
   }
   add("work", "small", j.project + " / " + j.status);
   add("work", "h3", j.task);
+  if(j.coding)add("work","small","Scratch folder · "+j.id+" · review files locally")
+
   add("work", "p", timing(j));
   if (!local)
     add(
@@ -338,7 +343,7 @@ function draw() {
             ot: !!j.ot,
             id: j.id,
             slot,
-            task: j.task,
+            task: j.coding?"Codex "+j.id:j.task,
             project: j.project,
             at: new Date().toLocaleString(),
             local,
@@ -382,9 +387,9 @@ function draw() {
     );
   const log = local ? [...j.events].reverse() : j.events;
   $("code").textContent = local
-    ? log.find((e) => e.code)?.code || "—"
+    ? j.coding ? "CLI evidence only · tests unverified" : log.find((e) => e.code)?.code || "—"
     : files[slot] + "\n\n" + snippets[slot].slice(0, j.step * 2);
-  log.forEach((e) => add("events", "div", e.message));
+  log.forEach((e) => add("events", "div", (e.at?e.at+" · ":"")+e.message));
 }
 function paid(j) {
   return state.ledger.some((e) => e.id === j.id);
@@ -417,8 +422,12 @@ async function dispatch(project, list) {
     !list.length
   )
     return false;
+  const requestedLocal=local
+  let approveModel
   if (local) {
     await refresh();
+    if(!local)return false
+    approveModel=api.model
     if (
       !api.enabled ||
       list.some(({ i }) => current(i)?.status === "Running")
@@ -428,6 +437,7 @@ async function dispatch(project, list) {
     }
     if (
       !confirm(
+        approveModel ? "Launch Codex via your authorized local Ollama model "+approveModel+"? Each brief goes to a new empty sandbox for up to five minutes. Never include secrets.\n"+list.map(a=>names[a.i]+" · "+a.task).join("\n") :
         "Create " +
           list.length +
           " starter file(s) in " +
@@ -466,7 +476,7 @@ async function dispatch(project, list) {
   pending = true;
   try {
     for (const { i, task, ot, due } of list) {
-      if (local) await post({ slot: i, project, task, action: "start" });
+      if (requestedLocal) await post({ slot: i, project, task, action: "start", approveModel });
       else state.queues[i].push({ ...make(project, task), ot, due });
     }
     save();
@@ -500,7 +510,7 @@ $("manage").onclick = () => {
       "proposal",
       "p",
       local
-        ? "Real starter recipes only. Review before launching."
+        ? api.model?"Codex · independent scratch directories. Review each brief.":"Real starter recipes only. Review before launching."
         : "Select and edit simulated assignments.",
     );
     for (let k = start; k < start + 4; k++) {
@@ -516,7 +526,7 @@ $("manage").onclick = () => {
       const who = add("proposal", "select", "");
       names.slice(0,local?8:9).forEach((n, i) =>
         who.add(
-          new Option(n + " · " + roles[i] + (local ? " / " + files[i] : ""), i),
+          new Option(n + " · " + roles[i] + (local&&!api.model ? " / " + files[i] : ""), i),
         ),
       );
       who.selectedIndex = k;
@@ -643,7 +653,7 @@ $("hr").onclick = () => {
     "content",
     "p",
     local
-      ? "Local templates · no HR actions or automatic quality assessment."
+      ? "Local workers · no HR actions or automatic quality assessment."
       : "Simulation · review score = accepted ÷ all review decisions. Cobolt recommends " +
           (a.vacant
             ? "recruiting a replacement."
@@ -745,6 +755,7 @@ $("aris").onclick = async () => {
         (j
           ? [
               j.project,
+              j.coding?"Codex scratch "+j.id+" · "+j.events.slice(-3).map(e=>e.message).join(", "):"",
               j.task,
               timing(j),
               local
