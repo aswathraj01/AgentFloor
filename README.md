@@ -1,6 +1,6 @@
 # AgentFloor
 
-Run a tiny software company from the center of a pixel office. Walk over to a desk, give Cobolt a goal, or open the Game Studio and pitch a new prototype.
+Run a tiny software company from the center of a 3D office. Walk over to a desk, give Cobolt a goal, or open the Game Studio and pitch a new prototype.
 
 ![Software Engineering demo](office.png)
 
@@ -14,7 +14,7 @@ python3 server.py
 
 Open **http://127.0.0.1:8741** in one tab. No packages, keys, accounts or remote calls are required. Stop with Ctrl+C.
 
-- Walk with WASD or click the floor. Press Enter to inspect the closest quadrant, or click a desk. Use the department buttons to change rooms.
+- Walk with WASD or click the floor. Press Enter to inspect the nearest desk, or select its model or nameplate. Use the department buttons to change rooms.
 - In **Demo**, all eight employees progress concurrently while the page is open. Orbit is a fictional example. Code, checks and dialogue are scripted. Switch back from Local to resume the simulation.
 - Use **Give Cobolt a goal**, select the department and name your project. Edit the four role briefs, deselect unnecessary ones or change their owners before approval. Cobolt uses fixed rules and has no connection to ChatGPT.
 - Each simulated queue has two normal slots and one optional overtime slot. Cancel seeded tasks to make space. Times are shift labels for a rolling queue. A task targets 25 ticks of 1.5 seconds. Pauses or browser throttling can make it late.
@@ -23,6 +23,12 @@ Open **http://127.0.0.1:8741** in one tab. No packages, keys, accounts or remote
 - **Assistant** summarizes the selected desk or a named employee, availability, overdue work and focus items. Send a brief to Cobolt for review. The public fallback needs no private modules.
 
 ![Game Studio demo](studio.png)
+
+## Camera and navigation
+
+Drag the scene to orbit or tilt. Use Q/E to rotate, the plus and minus buttons to zoom, and Reset view to recover the room overview. WASD follows the camera. Click the floor to route around workstations or select a monitor, employee or desk label to inspect that seat. The shared security desk sits under the department sign in Demo. Both departments share the same queues, approvals and assistant context across camera changes.
+
+The browser renders perspective geometry with the bundled [Three.js 0.160.0](THREE-LICENSE.txt) distribution. All models and monitor graphics are generated locally by scene.js. There is no runtime CDN. Without WebGL2, the original 2D map automatically provides the same management controls and quadrant navigation. The board remains available when a desk is outside the camera view.
 
 ## Optional coding employees · experimental Linux adapter
 
@@ -75,11 +81,12 @@ In a test environment with port 8741 free
 python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 test.py
+python3 test_scene.py
 ```
 
-Set CHROME to an existing Chromium executable if needed. Add --shots to refresh screenshots. Tests exercise studio dispatch, review, points, staff transitions, storage, assistant handoff and temporary output generation/cancellation.
+Set CHROME to an existing Chromium executable if needed. Run `python3 test_scene.py --shots` to refresh the 3D screenshots with WebGL2 enabled. Tests exercise studio dispatch, review, points, staff transitions, storage, assistant handoff and temporary output generation/cancellation.
 
-Next steps include collision-aware walking, accessible focus preservation during board updates, richer task-specific simulation, automated checks of generated files and additional authorized coding providers. Contributions welcome under [MIT](LICENSE).
+Next steps include accessible focus preservation during board updates, richer task-specific simulation, automated checks of generated files and additional authorized coding providers. Contributions welcome under [MIT](LICENSE).
 
 ### Shared security desk
 

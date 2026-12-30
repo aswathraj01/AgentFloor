@@ -51,12 +51,14 @@ const habits = [
   "Playful · I block out keyframes",
   "Persistent · I try edge cases first",
 ];
-names.push("Vale")
-roles.push("Senior Cybersecurity Lead")
-files.push("review.fixture")
-samples.push("Check dependency pins and privacy defaults")
-snippets.push("fixture.telemetry = false")
-habits.push("Reports to Cobolt · I require retests. Secure coding, privacy, dependency and secret hygiene.")
+names.push("Vale");
+roles.push("Senior Cybersecurity Lead");
+files.push("review.fixture");
+samples.push("Check dependency pins and privacy defaults");
+snippets.push("fixture.telemetry = false");
+habits.push(
+  "Reports to Cobolt · I require retests. Secure coding, privacy, dependency and secret hygiene.",
+);
 const points = (e) => 20 + (e.ot ? 10 : 0);
 const time = () => new Date().toLocaleTimeString();
 const make = (project, task) => ({
@@ -94,8 +96,8 @@ const defaults = names.map((name, i) => ({
 }));
 state.team ??= structuredClone(defaults);
 state.audit ??= [];
-state.team[8]??=structuredClone(defaults[8])
-state.queues[8]??=seed()[8]
+state.team[8] ??= structuredClone(defaults[8]);
+state.queues[8] ??= seed()[8];
 function roster() {
   (local ? defaults : state.team).forEach((a, i) => {
     names[i] = a.name;
@@ -196,9 +198,10 @@ function walk(a, b) {
   $("ceo").style.top = y + "%";
 }
 function select(i, move = true) {
-  if(i!==8)room = i >> 2;
+  if (window.office3D) window.office3D.visit(i, move);
+  if (i !== 8) room = i >> 2;
   slot = i;
-  if (move) walk(i % 2 ? 53 : 47, i % 4 < 2 ? 47 : 85);
+  if (move && !window.office3D) walk(i % 2 ? 53 : 47, i % 4 < 2 ? 47 : 85);
   $("project").value = current(i)?.project || "";
   $("floor").classList.toggle("arcade", !!room);
   $("eng").classList.toggle("active", !room);
@@ -232,18 +235,22 @@ function select(i, move = true) {
   draw();
 }
 function draw() {
-  $("specialist").hidden=local
-  $("specialist").textContent="◇ "+names[8]+" · Security · "+(current(8)?.status||"Idle")
+  $("specialist").hidden = local;
+  $("specialist").textContent =
+    "◇ " + names[8] + " · Security · " + (current(8)?.status || "Idle");
   const j = current(slot),
     q = state.queues[slot];
-  $("mode").options[1].textContent=api.model?"Local · Codex":"Local · templates"
-  $("notice").textContent = local && api.model
-    ? "Codex / Ollama · "+api.model+" · isolated scratch · 5 min limit"
-    : local
-    ? api.enabled
-      ? "Real file · fixed " + files[slot] + " recipe. Brief added as text."
-      : "Runner offline. Start with --output NEW_DIRECTORY."
-    : "Simulation only · synthetic events and checks";
+  $("mode").options[1].textContent = api.model
+    ? "Local · Codex"
+    : "Local · templates";
+  $("notice").textContent =
+    local && api.model
+      ? "Codex / Ollama · " + api.model + " · isolated scratch · 5 min limit"
+      : local
+        ? api.enabled
+          ? "Real file · fixed " + files[slot] + " recipe. Brief added as text."
+          : "Runner offline. Start with --output NEW_DIRECTORY."
+        : "Simulation only · synthetic events and checks";
   $("board").replaceChildren();
   $("projects").replaceChildren();
   const projects = new Set();
@@ -272,8 +279,12 @@ function draw() {
       );
   });
   projects.forEach((p) => add("projects", "option", p));
-  for (const key of ["work", "actions", "events", "code"])
-    $(key).replaceChildren();
+  // Keep the cancel target stable across event polls, even on slow GPUs.
+  const cancelId = local && j?.status === "Running" ? j.id : "";
+  const retainCancel = cancelId && $("actions").dataset.cancel === cancelId;
+  if (!retainCancel) $("actions").replaceChildren();
+  $("actions").dataset.cancel = cancelId;
+  for (const key of ["work", "events", "code"]) $(key).replaceChildren();
   add("work", "p", summary());
   if (!j) {
     $("code").textContent = "Waiting for a brief";
@@ -281,7 +292,12 @@ function draw() {
   }
   add("work", "small", j.project + " / " + j.status);
   add("work", "h3", j.task);
-  if(j.coding)add("work","small","Scratch folder · "+j.id+" · review files locally")
+  if (j.coding)
+    add(
+      "work",
+      "small",
+      "Scratch folder · " + j.id + " · review files locally",
+    );
 
   add("work", "p", timing(j));
   if (!local)
@@ -312,18 +328,19 @@ function draw() {
         },
       );
   }
-  if(!local&&slot===8){
-    const report=fixtureReview(!!j.fixed)
-    add("work","p","Fixture only · "+report.join(" · "))
-    if(report.length>1&&j.status==="Done"){
-      add("actions","button","Remediate & retest",()=>{
-        j.fixed=true
-        event(j,fixtureReview(true).join(" · "))
-        save();draw()
-      })
+  if (!local && slot === 8) {
+    const report = fixtureReview(!!j.fixed);
+    add("work", "p", "Fixture only · " + report.join(" · "));
+    if (report.length > 1 && j.status === "Done") {
+      add("actions", "button", "Remediate & retest", () => {
+        j.fixed = true;
+        event(j, fixtureReview(true).join(" · "));
+        save();
+        draw();
+      });
     }
   }
-  if (j.status === "Done" && !paid(j) && (slot!==8||j.fixed))
+  if (j.status === "Done" && !paid(j) && (slot !== 8 || j.fixed))
     add(
       "actions",
       "button",
@@ -343,7 +360,7 @@ function draw() {
             ot: !!j.ot,
             id: j.id,
             slot,
-            task: j.coding?"Codex "+j.id:j.task,
+            task: j.coding ? "Codex " + j.id : j.task,
             project: j.project,
             at: new Date().toLocaleString(),
             local,
@@ -381,15 +398,19 @@ function draw() {
       save();
       draw();
     });
-  else if (j.status === "Running")
+  else if (j.status === "Running" && !retainCancel)
     add("actions", "button", "Cancel", () =>
       post({ slot, action: "cancel", id: j.id }),
     );
   const log = local ? [...j.events].reverse() : j.events;
   $("code").textContent = local
-    ? j.coding ? "CLI evidence only · tests unverified" : log.find((e) => e.code)?.code || "—"
+    ? j.coding
+      ? "CLI evidence only · tests unverified"
+      : log.find((e) => e.code)?.code || "—"
     : files[slot] + "\n\n" + snippets[slot].slice(0, j.step * 2);
-  log.forEach((e) => add("events", "div", (e.at?e.at+" · ":"")+e.message));
+  log.forEach((e) =>
+    add("events", "div", (e.at ? e.at + " · " : "") + e.message),
+  );
 }
 function paid(j) {
   return state.ledger.some((e) => e.id === j.id);
@@ -414,7 +435,10 @@ async function post(data) {
   await refresh();
 }
 async function dispatch(project, list) {
-  if(local&&list.some(a=>a.i===8)){alert("Security is fixture-only");return false}
+  if (local && list.some((a) => a.i === 8)) {
+    alert("Security is fixture-only");
+    return false;
+  }
   if (
     pending ||
     !project.trim() ||
@@ -422,12 +446,12 @@ async function dispatch(project, list) {
     !list.length
   )
     return false;
-  const requestedLocal=local
-  let approveModel
+  const requestedLocal = local;
+  let approveModel;
   if (local) {
     await refresh();
-    if(!local)return false
-    approveModel=api.model
+    if (!local) return false;
+    approveModel = api.model;
     if (
       !api.enabled ||
       list.some(({ i }) => current(i)?.status === "Running")
@@ -437,12 +461,16 @@ async function dispatch(project, list) {
     }
     if (
       !confirm(
-        approveModel ? "Launch Codex via your authorized local Ollama model "+approveModel+"? Each brief goes to a new empty sandbox for up to five minutes. Never include secrets.\n"+list.map(a=>names[a.i]+" · "+a.task).join("\n") :
-        "Create " +
-          list.length +
-          " starter file(s) in " +
-          project +
-          "? This replaces the selected desks’ previous previews.",
+        approveModel
+          ? "Launch Codex via your authorized local Ollama model " +
+              approveModel +
+              "? Each brief goes to a new empty sandbox for up to five minutes. Never include secrets.\n" +
+              list.map((a) => names[a.i] + " · " + a.task).join("\n")
+          : "Create " +
+              list.length +
+              " starter file(s) in " +
+              project +
+              "? This replaces the selected desks’ previous previews.",
       )
     )
       return false;
@@ -476,7 +504,8 @@ async function dispatch(project, list) {
   pending = true;
   try {
     for (const { i, task, ot, due } of list) {
-      if (requestedLocal) await post({ slot: i, project, task, action: "start", approveModel });
+      if (requestedLocal)
+        await post({ slot: i, project, task, action: "start", approveModel });
       else state.queues[i].push({ ...make(project, task), ot, due });
     }
     save();
@@ -497,7 +526,15 @@ $("assign").onsubmit = async (e) => {
 $("manage").onclick = () => {
   $("content").innerHTML =
     '<h1>Cobolt</h1><p>Department head · local rules, no ChatGPT connection</p><form id="plan"><select id="dept"><option>Software Engineering</option><option>Game Studio</option></select><input required id="title" placeholder="New or existing project" maxlength="32"><input required id="goal" placeholder="Your goal" maxlength="100"><button>Plan work</button></form><div id="proposal"></div>';
-  if(!local)add("content","p","Security desk · "+names[8]+" · "+(current(8)?.events[0]?.message||"No evidence yet"))
+  if (!local)
+    add(
+      "content",
+      "p",
+      "Security desk · " +
+        names[8] +
+        " · " +
+        (current(8)?.events[0]?.message || "No evidence yet"),
+    );
   $("dept").selectedIndex = room;
   $("title").pattern = $("project").pattern;
   $("plan").oninput = () => $("proposal").replaceChildren();
@@ -510,7 +547,9 @@ $("manage").onclick = () => {
       "proposal",
       "p",
       local
-        ? api.model?"Codex · independent scratch directories. Review each brief.":"Real starter recipes only. Review before launching."
+        ? api.model
+          ? "Codex · independent scratch directories. Review each brief."
+          : "Real starter recipes only. Review before launching."
         : "Select and edit simulated assignments.",
     );
     for (let k = start; k < start + 4; k++) {
@@ -524,11 +563,19 @@ $("manage").onclick = () => {
           (local ? "" : " · " + state.queues[k].length + "/3 slots used"),
       );
       const who = add("proposal", "select", "");
-      names.slice(0,local?8:9).forEach((n, i) =>
-        who.add(
-          new Option(n + " · " + roles[i] + (local&&!api.model ? " / " + files[i] : ""), i),
-        ),
-      );
+      names
+        .slice(0, local ? 8 : 9)
+        .forEach((n, i) =>
+          who.add(
+            new Option(
+              n +
+                " · " +
+                roles[i] +
+                (local && !api.model ? " / " + files[i] : ""),
+              i,
+            ),
+          ),
+        );
       who.selectedIndex = k;
       const brief = add("proposal", "input", "");
       brief.maxLength = 160;
@@ -600,7 +647,7 @@ $("pay").onclick = () => {
 };
 $("close").onclick = () => $("modal").close();
 $("mode").onchange = async () => {
-  if(slot===8)slot=room*4;
+  if (slot === 8) slot = room * 4;
   local = !!$("mode").selectedIndex;
   roster();
   await refresh();
@@ -609,6 +656,7 @@ $("mode").onchange = async () => {
 $("game").onclick = () => select(4);
 $("eng").onclick = () => select(0);
 $("floor").onclick = (e) => {
+  if (window.office3D) return;
   if (e.target.closest("button")) return;
   const r = $("floor").getBoundingClientRect();
   walk(
@@ -619,6 +667,7 @@ $("floor").onclick = (e) => {
 };
 document.onkeydown = (e) => {
   if ($("modal").open || e.target.matches("input,select")) return;
+  if (window.office3D) return;
   const k = e.key.toLowerCase();
   if (["w", "a", "s", "d"].includes(k)) {
     document.activeElement.blur();
@@ -630,16 +679,22 @@ document.onkeydown = (e) => {
   if (k === "enter" && !e.target.matches("button"))
     select(room * 4 + (x > 50 ? 1 : 0) + (y > 58 ? 2 : 0), false);
 };
-const specialist=add("desks","button","Security",()=>select(8))
-specialist.id="specialist"
-$("game").after(specialist)
-function fixtureReview(fixed){
- const fixture={pin:fixed?"1.0.0":"*",telemetry:!fixed,secretPlaceholder:!fixed}
- const report=[]
- if(fixture.pin==="*")report.push("Medium · unpinned dependency")
- if(fixture.telemetry)report.push("Medium · telemetry enabled")
- if(fixture.secretPlaceholder)report.push("High · synthetic secret marker")
- return report.length?report:["Retested · fixture pinned, telemetry off, marker removed"]
+const specialist = add("desks", "button", "Security", () => select(8));
+specialist.id = "specialist";
+$("game").after(specialist);
+function fixtureReview(fixed) {
+  const fixture = {
+    pin: fixed ? "1.0.0" : "*",
+    telemetry: !fixed,
+    secretPlaceholder: !fixed,
+  };
+  const report = [];
+  if (fixture.pin === "*") report.push("Medium · unpinned dependency");
+  if (fixture.telemetry) report.push("Medium · telemetry enabled");
+  if (fixture.secretPlaceholder) report.push("High · synthetic secret marker");
+  return report.length
+    ? report
+    : ["Retested · fixture pinned, telemetry off, marker removed"];
 }
 walk(x, y);
 select(0, false);
@@ -755,7 +810,15 @@ $("aris").onclick = async () => {
         (j
           ? [
               j.project,
-              j.coding?"Codex scratch "+j.id+" · "+j.events.slice(-3).map(e=>e.message).join(", "):"",
+              j.coding
+                ? "Codex scratch " +
+                  j.id +
+                  " · " +
+                  j.events
+                    .slice(-3)
+                    .map((e) => e.message)
+                    .join(", ")
+                : "",
               j.task,
               timing(j),
               local

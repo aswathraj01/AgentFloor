@@ -97,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 public = {i:{k:v for k,v in j.items() if k!='process'} for i,j in jobs.items()}
                 return self.reply(json.dumps(dict(model=config[1] if config else None, assistant=bool(assistant),enabled=bool(root), token=TOKEN, jobs=public)))
-        mime = {'/':'text/html', '/app.js':'text/javascript', '/office.css':'text/css'}.get(self.path)
+        mime = {'/':'text/html', '/app.js':'text/javascript', '/office.css':'text/css','/three.min.js':'text/javascript','/scene.js':'text/javascript'}.get(self.path)
         if mime:
             return self.reply((BASE/(self.path[1:] or 'index.html')).read_text(), mime)
         self.send_error(404)

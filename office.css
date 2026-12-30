@@ -347,3 +347,86 @@ em {
     transition: none !important;
   }
 }
+#floor.spatial {
+  background: #141826;
+  isolation: isolate;
+}
+.spatial .wall,
+.spatial #ceo,
+.spatial .desk :is(b, em),
+.spatial .desk:before {
+  display: none;
+}
+.spatial canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.spatial canvas:active {
+  cursor: grabbing;
+}
+.spatial .desk {
+  z-index: 2;
+  background: transparent;
+  box-shadow: none;
+  width: max-content;
+  height: auto;
+  transform: translate(-50%, -50%);
+  outline: none;
+}
+.spatial .desk span,
+.bossTag {
+  position: static;
+  display: block;
+  transform: none;
+  font: 600 clamp(10px, 1.43cqw, 14px) system-ui;
+  color: white;
+  border-radius: 6px;
+  border: 1px solid #ffffff42;
+  background: #11162aef;
+  box-shadow: 0 3px 6px #09112b44;
+  padding: 0.36em 0.72em;
+}
+.spatial .desk.active span,
+.spatial .desk:hover span,
+.spatial .desk:focus-visible span {
+  background: #a2f3cd;
+  color: #142538;
+}
+.spatial .desk:focus-visible {
+  outline: 3px solid white;
+}
+.bossTag {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  color: #ffd280;
+  letter-spacing: 0.08em;
+}
+#camera:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+#camera button {
+  padding: 6px 12px;
+}
+#camera small {
+  margin-left: auto;
+}
+@media (max-width: 550px) {
+  #floor.spatial {
+    aspect-ratio: 1.18;
+  }
+  .spatial .desk span {
+    padding: 3px 5px;
+    font-size: 10px;
+  }
+  #camera small {
+    display: none;
+  }
+}

@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     try:
         assert server.stdout.readline()
         browser=pw.chromium.launch(executable_path=os.getenv('CHROME'))
-        p=browser.new_page(viewport={'width':1440,'height':1000})
+        p=browser.new_page(reduced_motion='reduce',viewport={'width':1440,'height':1000})
         p.on('dialog',lambda d:d.accept('Retry checks') if d.type=='prompt' else d.accept())
         errors=[]
         p.on('pageerror',lambda e:errors.append(str(e)))
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             p.fill('#task','Build')
             p.click('#assign button')
             p.wait_for_selector('#actions button')
-        p.click('#actions button')
+        p.get_by_text('Cancel',exact=True).click()
         p.wait_for_selector('text=Breeze / Cancelled')
         p.locator('.desk').first.click()
         p.wait_for_selector('text=Verify & accept')
