@@ -101,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(json.dumps(dict(model=config[1] if config else None, assistant=bool(assistant),enabled=bool(root), token=TOKEN, jobs=public)))
         mime = {'/':'text/html', '/app.js':'text/javascript', '/office.css':'text/css','/three.min.js':'text/javascript','/scene.js':'text/javascript'}.get(self.path)
         if mime:
-            return self.reply((BASE/(self.path[1:] or 'index.html')).read_text(), mime)
+            return self.reply((BASE/(self.path[1:] or 'index.html')).read_text(encoding='utf-8'), mime)
         self.send_error(404)
 
     def do_POST(self):
