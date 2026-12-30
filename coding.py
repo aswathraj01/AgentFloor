@@ -54,7 +54,10 @@ def check(executable, model, folder):
 
 
 def record(job, message):
-    job['events'].append(dict(at=time.strftime('%H:%M:%S'), message=message))
+    timestamp = time.time_ns() // 1_000_000
+    job['lastActivity'] = timestamp
+    job['events'].append(dict(at=time.strftime('%H:%M:%S', time.localtime(timestamp / 1000)),
+                              timestamp=timestamp, message=message))
     del job['events'][:-40]
 
 
@@ -79,18 +82,25 @@ def evidence(event):
             return f'CLI reported {len(changes)} file change(s)'
 
 
-def stop(job, status):
+def finish(job, status, message):
+    job['status'] = status
+    job['phase'] = 'Awaiting review' if status == 'Done' else status
+    if status in ('Failed', 'Timed out'):
+        job['failure'] = message
+    record(job, message)
+    job['end'] = job['lastActivity']
+
+
+def stop(job, status, message=None):
     # Called under the server lock. PID namespace also covers detached children.
     if job['status'] != 'Running':
         return
     try:
-        if job['process'].returncode is None:
+        if job['process'].poll() is None:
             os.killpg(job['process'].pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
-    job['status'] = status
-    job['end'] = int(time.time()*1000)
-    record(job, status)
+    finish(job, status, message or status)
 
 
 def review(folder):
@@ -104,6 +114,8 @@ def review(folder):
         report = json.loads(child.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return False, None, 'Output check unavailable or limit exceeded'
+    if report.get('unsafe'):
+        return False, report, 'Unsafe links or special files detected · review blocked'
     if not report['files']:
         return False, report, 'No nonempty deliverable files found'
     if report['invalid']:
@@ -115,7 +127,8 @@ def monitor(job, lock, folder, seconds):
     proc = job['process']
     def expire():
         with lock:
-            stop(job, 'Timed out')
+            if job['phase'] != 'Checking output':
+                stop(job, 'Timed out', 'CLI time limit reached · review partial output')
     timer = threading.Timer(seconds, expire)
     timer.start()
     complete = failed = False
@@ -125,6 +138,10 @@ def monitor(job, lock, folder, seconds):
                 if len(line) > 1024*1024:
                     raise ValueError
                 obj = json.loads(line)
+                if not isinstance(obj, dict) or not isinstance(obj.get('type'), str):
+                    raise ValueError
+                if not isinstance(obj.get('item', {}), dict):
+                    raise ValueError
                 message = evidence(obj)
                 complete |= obj.get('type') == 'turn.completed'
                 failed |= obj.get('type') in ('error', 'turn.failed')
@@ -132,27 +149,49 @@ def monitor(job, lock, folder, seconds):
                     if job['status'] != 'Running':
                         return
                     if message:
+                        job['phase'] = 'Working'
+                        item = obj.get('item', {})
+                        if (obj['type'] == 'item.completed'
+                                and item.get('type') == 'command_execution'):
+                            code = item.get('exit_code')
+                            job['commands'] += 1
+                            if type(code) is int and -255 <= code <= 255 and code != 0:
+                                job['nonzeroExits'] += 1
                         record(job, message)
-        result = proc.wait()
-        timer.cancel()
-        with lock:
-            if job['status'] != 'Running':
-                return
-            record(job, 'CLI exited · inspecting output')
-        if complete and not failed and result == 0:
-            ok, report, message = review(folder)
-        else:
-            ok, report, message = False, None, 'CLI did not complete successfully'
+        # Reap and signal under the same lock. Do not signal a reused process ID
+        # if a user cancels during the independent inspection.
+        while True:
+            with lock:
+                if job['status'] != 'Running':
+                    return
+                result = proc.poll()
+                if result is not None:
+                    timer.cancel()
+                    if failed:
+                        finish(job, 'Failed', 'CLI reported a failed turn or error')
+                        return
+                    if result:
+                        finish(job, 'Failed', f'CLI exited with code {result}')
+                        return
+                    if not complete:
+                        finish(job, 'Failed', 'CLI exited without confirming completion')
+                        return
+                    job['phase'] = 'Checking output'
+                    record(job, 'CLI exited · inspecting output')
+                    break
+            time.sleep(.05)
+        ok, report, message = review(folder)
         with lock:
             if job['status'] != 'Running':
                 return
             job['inspection'] = report
-            job['status'] = 'Done' if ok else 'Failed'
-            job['end'] = int(time.time()*1000)
-            record(job, message)
+            finish(job, 'Done' if ok else 'Failed', message)
+    except (ValueError, RecursionError):
+        with lock:
+            stop(job, 'Failed', 'Invalid or oversized CLI event')
     except Exception:
         with lock:
-            stop(job, 'Failed')
+            stop(job, 'Failed', 'Worker monitoring or inspection failed')
     finally:
         timer.cancel()
         proc.wait()
@@ -173,7 +212,10 @@ def launch(config, root, slot, project, task, uid, lock, seconds=300):
     proc = subprocess.Popen(args, cwd=folder, env=ENV, start_new_session=True,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, shell=False)
-    job = dict(process=proc, id=uid, status='Running', started=int(time.time()*1000),
+    started = time.time_ns() // 1_000_000
+    job = dict(process=proc, id=uid, status='Running', phase='Starting',
+               started=started, lastActivity=started, deadline=started + int(seconds*1000),
+               commands=0, nonzeroExits=0, failure=None,
                events=[], project=project, task=task, coding=True)
     try:
         with proc.stdin:
