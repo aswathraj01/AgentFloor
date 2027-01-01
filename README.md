@@ -38,12 +38,17 @@ Default startup never invokes Codex. Choose **one** runner at server startup. Th
 
 1. Use a trusted, single-user Linux machine with merged /usr, /usr/bin/bwrap, user namespaces and nested network/PID sandbox support. Keep secrets out of /usr. Run as an ordinary user.
 2. Supply your own trusted standalone native Codex CLI binary. A package manager's JavaScript launcher will not work inside the minimal filesystem. Check its absolute path and version. The startup check runs help and a disposable sandboxed touch probe. An incompatible CLI or blocked namespace stops startup. Keep protections enabled and use demo mode on unsupported hosts.
-3. Run your own authorized, **local-only** Ollama service on loopback port 11434 with an already installed tool-capable model. Use the exact local tag from `ollama list`. Disable cloud features and remote forwarding in your service. Only use this on a machine where outbound access is restricted appropriately. The adapter does not verify how your Ollama daemon serves a tag. The provider may fetch missing weights. No API keys or ChatGPT sign-in are required by AgentFloor.
+3. Run your own authorized, **local-only** Ollama service on loopback port 11434 with an already installed tool-capable model. Use the exact local tag from `ollama list`. Disable cloud features and remote forwarding in your service. Only use this on a machine where outbound access is restricted appropriately. AgentFloor checks the exact installed name via `/api/tags` and requires completion and tools via `/api/show` at startup and before each launch. It rejects advertised remote models. Metadata cannot prove local execution or prevent a later provider download. Keep cloud and outbound access disabled. No API keys or ChatGPT sign-in are required by AgentFloor.
 4. Choose a fresh scratch directory outside all projects. Replace both example values below. Never point the executable option at an untrusted program.
 
 ```sh
+python3 readiness.py /absolute/path/to/native/codex YOUR_LOCAL_MODEL_TAG
 python3 server.py --codex ../fresh-scratch /absolute/path/to/native/codex YOUR_LOCAL_MODEL_TAG
 ```
+
+Run the first command separately before starting the server. It requests no inference, uses a temporary sandbox probe and exits nonzero on any blocker. If nested namespaces fail, use a compatible personal Linux host with bubblewrap. Keep isolation enabled. If metadata fails, check the loopback daemon and exact installed tag. Demo and templates need neither service. If a launch fails mid-plan, inspect the board before retrying because earlier desks may already be running.
+
+See the [ARIS Office status contract](COMPANION.md) for trusted local companion setup and privacy limits.
 
 At **http://127.0.0.1:8741** choose Local. Confirm the Codex model label. Assign one desk a brief such as “Implement a Python CSV total calculator and write and run two unit tests.” Alternatively, approve distinct roles in Cobolt's plan. The final confirmation lists every brief before submission. Declining sends none. Each worker gets its role and brief via stdin. Only send information you authorize your local service to process. Project names group results in the UI. Every launch starts empty in a unique folder under the chosen root. No existing source import, shared checkout or automatic merge. The folder ID appears on the desk.
 
@@ -92,7 +97,7 @@ python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 test.py
 python3 test_scene.py
-python3 -m unittest test_output test_lifecycle test_coding
+python3 -m unittest test_output test_lifecycle test_coding test_readiness
 ```
 
 Set CHROME to an existing Chromium executable if needed. Run `python3 test_scene.py --shots` to refresh the 3D screenshots with WebGL2 enabled. Tests exercise studio dispatch, review, points, staff transitions, storage, assistant handoff and temporary output generation/cancellation.

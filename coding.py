@@ -28,9 +28,13 @@ def isolate(executable, folder):
     ]
 
 
-def check(executable, model, folder):
+def validate_tag(model):
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,79}', model) or 'cloud' in model.lower():
         raise ValueError('Use a preinstalled local model tag')
+
+
+def check(executable, model, folder):
+    validate_tag(model)
     if not executable.is_absolute() or not executable.is_file():
         raise ValueError('Provide an absolute trusted standalone Codex executable')
     result = subprocess.run(isolate(executable, folder) + ['-a', 'never', 'exec', '--help'],

@@ -11,6 +11,20 @@ import unittest
 
 import coding
 
+FAKE_SERVER = '''
+import readiness, runpy, sys
+from pathlib import Path
+offline = Path(sys.argv[2]).parent/'offline'
+def synthetic(path, body=None):
+    if path == '/api/tags':
+        if offline.exists():
+            return {'models': []}
+        return {'models':[{'name':'test'}]}
+    return {'capabilities':['tools','completion']}
+readiness.metadata = synthetic
+runpy.run_path('server.py',run_name='__main__')
+'''
+
 FIXTURE = r'''#!/usr/bin/python3
 import json, os, subprocess, sys, time
 if 'sandbox' in sys.argv:
@@ -105,7 +119,7 @@ class Coding(unittest.TestCase):
 
     def test_browser(self):
         from playwright.sync_api import sync_playwright
-        server = subprocess.Popen([sys.executable,'server.py','--codex',str(self.root/'out'),
+        server = subprocess.Popen([sys.executable,'-c', FAKE_SERVER,'--codex',str(self.root/'out'),
                                    str(self.exe),'test'],stdout=subprocess.PIPE)
         try:
             self.assertIn(b'Codex',server.stdout.readline())
@@ -119,10 +133,24 @@ class Coding(unittest.TestCase):
                 p.wait_for_selector('text=Codex / Ollama')
                 p.fill('#project','Example')
                 p.fill('#task','wait')
-                p.once('dialog',lambda d:d.dismiss())
-                p.click('#assign button')
+                messages = []
+                def respond(dialog):
+                    messages.append(dialog.message)
+                    if len(messages) == 1:
+                        dialog.dismiss()
+                    else:
+                        dialog.accept()
+                p.on('dialog',respond)
+                p.evaluate("dispatch('Example',[{i:0,task:'wait'}])")
+                self.assertEqual(len(messages), 1)
                 self.assertFalse(list((self.root/'out').iterdir()))
-                p.on('dialog',lambda d:d.accept())
+                offline = self.root/'offline'
+                offline.touch()
+                self.assertFalse(p.evaluate("dispatch('Example',[{i:0,task:'wait'}])"))
+                self.assertIn('Exact tag missing', messages[-1])
+                self.assertEqual(p.input_value('#task'), 'wait')
+                self.assertFalse(list((self.root/'out').iterdir()))
+                offline.unlink()
                 p.click('#assign button')
                 p.wait_for_selector('text=Sandbox command started')
                 self.assertIn('CLI timeout',p.inner_text('#work'))

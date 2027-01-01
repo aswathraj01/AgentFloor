@@ -1,4 +1,5 @@
 """Single owner loopback service. Workers only produce text."""
+import readiness
 import concurrent.futures, coding, signal, time, json, os, re, secrets, subprocess, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -116,6 +117,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/ask":
                 if not assistant: return self.send_error(404)
                 return self.reply(json.dumps(assistant(data["query"],data["rows"],data["selected"])))
+            # Keep cancellation and status polling independent of daemon latency.
+            if config and data.get('action') == 'start' and data.get('approveModel') == config[1]:
+                try:
+                    readiness.require_model(config[1])
+                except readiness.Unavailable as exc:
+                    return self.reply(json.dumps({'reason': str(exc)}), status=503)
             with lock:
                 action(data)
             self.reply('{}')
@@ -133,6 +140,7 @@ if __name__ == '__main__':
         root = Path(sys.argv[2]).absolute()
         config = (Path(sys.argv[3]),sys.argv[4])
         try:
+            readiness.require_model(config[1])
             root.mkdir(mode=0o700)
             coding.check(*config,root)
         except (ValueError,OSError,subprocess.SubprocessError) as exc:

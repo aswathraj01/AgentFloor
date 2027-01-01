@@ -501,6 +501,8 @@ async function post(data) {
     headers: { "X-Owner": api.token },
     body: JSON.stringify(data),
   });
+  if (res.status === 503)
+    throw Error("Launch blocked. " + (await res.json()).reason);
   if (!res.ok)
     throw Error("Runner rejected this request. Check the desk and project.");
   await refresh();
